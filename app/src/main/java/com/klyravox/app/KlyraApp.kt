@@ -1,20 +1,29 @@
 package com.klyravox.app
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +36,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,10 +59,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun KlyraApp(vm: MainViewModel = viewModel()) {
@@ -66,51 +84,96 @@ fun KlyraApp(vm: MainViewModel = viewModel()) {
 }
 
 @Composable
-fun Avatar(active: Boolean) {
-    // Placeholder orb. Real anime avatar + expressions come in Phase 2.
-    val t = rememberInfiniteTransition(label = "pulse")
-    val s by t.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            tween(if (active) 600 else 1800, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse
-        ),
-        label = "scale"
+fun Avatar(emotion: Emotion, speaking: Boolean, listening: Boolean, level: Float) {
+    val t = rememberInfiniteTransition(label = "avatar")
+    val breathe by t.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.02f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breathe"
     )
-    Canvas(Modifier.size(170.dp)) {
-        val c = center
-        val r = size.minDimension / 2
-        drawCircle(Neon.Cyan.copy(alpha = 0.12f), r * s, c)
-        drawCircle(
-            brush = Brush.radialGradient(
-                listOf(Neon.Cyan, Neon.Pink.copy(alpha = 0.6f), Color.Transparent),
-                center = c,
-                radius = r * 0.8f * s
-            ),
-            radius = r * 0.8f * s,
-            center = c
-        )
+    val bob by t.animateFloat(
+        initialValue = 0f,
+        targetValue = -8f,
+        animationSpec = infiniteRepeatable(tween(320), RepeatMode.Reverse),
+        label = "bob"
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (listening) 0.35f + 0.5f * level else if (speaking) 0.55f else 0.25f,
+        label = "glow"
+    )
+    Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension * 0.75f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Neon.Pink.copy(alpha = glow), Neon.Cyan.copy(alpha = glow * 0.5f), Color.Transparent),
+                    center = center,
+                    radius = r
+                ),
+                radius = r,
+                center = center
+            )
+        }
+        Crossfade(targetState = emotion, animationSpec = tween(350), label = "emotion") { e ->
+            Image(
+                painter = painterResource(e.res),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxHeight().graphicsLayer {
+                    scaleX = breathe
+                    scaleY = breathe
+                    translationY = if (speaking) bob else 0f
+                }
+            )
+        }
     }
 }
 
 @Composable
 fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
+    val ctx = LocalContext.current
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    LaunchedEffect(vm.messages.size) { listState.animateScrollToItem(vm.messages.lastIndex) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.startListening() else vm.onMessage("Mic permission nahi mili, voice use nahi ho sakti")
+    }
+
+    LaunchedEffect(vm.messages.size) { listState.animateScrollToItem(vm.messages.lastIndex) }
+    LaunchedEffect(vm.lastActive, vm.listening, vm.speaking) {
+        delay(60_000)
+        vm.goToSleep()
+    }
+
+    val onMic = {
+        val ok = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!ok) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        else if (vm.listening) vm.stopListening()
+        else vm.startListening()
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "KlyraVox", color = Neon.Cyan, fontSize = 22.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
             )
+            TextButton(onClick = { vm.toggleLang() }) {
+                Text(if (vm.hindiMode) "HI" else "EN", color = Neon.Pink, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = { vm.toggleSpeakReplies() }) {
+                Icon(
+                    if (vm.speakReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                    "Awaaz", tint = Color.White
+                )
+            }
             IconButton(onClick = onSettings) {
                 Icon(Icons.Default.Settings, "Settings", tint = Color.White)
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Avatar(vm.observing) }
+        Avatar(vm.emotion, vm.speaking, vm.listening, vm.micLevel)
         Text(
             "Status: ${vm.status}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp)
@@ -140,8 +203,16 @@ fun MainScreen(vm: MainViewModel, onSettings: () -> Unit) {
             items(vm.messages) { Bubble(it) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.micTapped() }) {
-                Icon(Icons.Default.Mic, "Mic", tint = Neon.Pink)
+            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                if (vm.listening) {
+                    Box(
+                        Modifier.size((40 + 24 * vm.micLevel).dp).clip(CircleShape)
+                            .background(Neon.Pink.copy(alpha = 0.3f))
+                    )
+                }
+                IconButton(onClick = { onMic() }) {
+                    Icon(Icons.Default.Mic, "Mic", tint = if (vm.listening) Neon.Danger else Neon.Pink)
+                }
             }
             OutlinedTextField(
                 value = input,
@@ -174,13 +245,14 @@ fun Bubble(m: Msg) {
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val items = listOf(
-        "Accessibility Service" to "Phase 4",
-        "Microphone / Voice" to "Phase 2",
-        "Screen capture (MediaProjection)" to "Phase 5",
-        "AI personality" to "Phase 2",
-        "Model selection / API keys" to "Phase 3",
-        "Game Assistant Mode" to "Phase 7",
-        "Privacy settings" to "Phase 1 se aage"
+        "Microphone / Voice" to "Ready (Phase 2)",
+        "Avatar expressions" to "Ready (Phase 2)",
+        "Accessibility Service" to "Planned: Phase 4",
+        "Screen capture (MediaProjection)" to "Planned: Phase 5",
+        "AI personality (naam, awaaz)" to "Planned: Phase 3",
+        "Model selection / API keys" to "Planned: Phase 3",
+        "Game Assistant Mode" to "Planned: Phase 7",
+        "Privacy settings" to "Planned: Phase 4+"
     )
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,13 +260,17 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Settings", color = Neon.Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
-            items(items) { (name, phase) ->
+            items(items) { (name, status) ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Neon.Panel).padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(name, color = Color.White)
-                    Text("Planned: $phase", color = Neon.Pink, fontSize = 12.sp)
+                    Text(
+                        status,
+                        color = if (status.startsWith("Ready")) Neon.Cyan else Neon.Pink,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
