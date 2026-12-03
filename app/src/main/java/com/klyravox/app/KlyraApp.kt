@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,15 +100,15 @@ fun Avatar(emotion: Emotion, speaking: Boolean, listening: Boolean, level: Float
         label = "bob"
     )
     val glow by animateFloatAsState(
-        targetValue = if (listening) 0.35f + 0.5f * level else if (speaking) 0.55f else 0.25f,
+        targetValue = if (listening) 0.5f + 0.5f * level else if (speaking) 0.8f else 0.45f,
         label = "glow"
     )
-    Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension * 0.75f
+            val r = size.width * 0.7f
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Neon.Pink.copy(alpha = glow), Neon.Cyan.copy(alpha = glow * 0.5f), Color.Transparent),
+                    listOf(Neon.Pink.copy(alpha = glow), Neon.Cyan.copy(alpha = glow * 0.6f), Color.Transparent),
                     center = center,
                     radius = r
                 ),
@@ -237,6 +238,7 @@ fun Bubble(m: Msg) {
             modifier = Modifier
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (m.fromUser) Neon.Cyan else Neon.Panel)
+                .border(1.dp, if (m.fromUser) Neon.Cyan else Neon.Cyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
