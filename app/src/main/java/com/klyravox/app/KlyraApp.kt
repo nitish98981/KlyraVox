@@ -1,7 +1,9 @@
 package com.klyravox.app
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.BatteryManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -39,17 +41,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WbCloudy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -82,7 +88,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
+
+// Matte-White Translucent Glass Colors
+private val GlassBg = Color.White.copy(alpha = 0.08f)
+private val GlassBorder = Color.White.copy(alpha = 0.22f)
+private val GlassBgStrong = Color.White.copy(alpha = 0.13f)
 
 @Composable
 fun KlyraApp(vm: MainViewModel = viewModel()) {
@@ -142,19 +156,19 @@ fun TopBar(vm: MainViewModel) {
                 Text(vm.status, color = Clay.TextSub, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        ClayChip(if (vm.hindiMode) "HI" else "EN", Clay.Purple) { vm.toggleLang() }
+        ClayChip(if (vm.hindiMode) "HI" else "EN", Color.White) { vm.toggleLang() }
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Clay.Card)
-                .border(1.dp, Clay.CardBorder, CircleShape)
+                .background(GlassBg)
+                .border(1.dp, GlassBorder, CircleShape)
                 .clickable { vm.toggleSpeakReplies() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                if (vm.speakReplies) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                if (vm.speakReplies) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                 "Voice",
                 tint = if (vm.speakReplies) Clay.Cyan else Clay.TextSub,
                 modifier = Modifier.size(18.dp)
@@ -171,7 +185,7 @@ fun TopBar(vm: MainViewModel) {
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Stop, "Stop", tint = Clay.Danger, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Stop, "Stop", tint = Clay.Danger, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(3.dp))
                 Text("STOP", color = Clay.Danger, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
@@ -184,8 +198,8 @@ fun ClayChip(label: String, accent: Color, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(Clay.Card)
-            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .background(GlassBg)
+            .border(1.dp, GlassBorder, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -212,9 +226,9 @@ fun AvatarView(emotion: Emotion, speaking: Boolean, listening: Boolean, level: F
         targetValue = if (listening) 0.5f + 0.45f * level else if (speaking) 0.75f else 0.42f,
         label = "glow"
     )
-    Box(Modifier.fillMaxWidth().height(290.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(255.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val r = size.width * 0.62f
+            val r = size.width * 0.6f
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(Clay.Purple.copy(alpha = glow), Clay.Cyan.copy(alpha = glow * 0.45f), Color.Transparent),
@@ -242,8 +256,17 @@ fun AvatarView(emotion: Emotion, speaking: Boolean, listening: Boolean, level: F
 
 @Composable
 fun HomeTab(vm: MainViewModel) {
+    val ctx = LocalContext.current
     var input by remember { mutableStateOf("") }
     val lastAiMsg = vm.messages.lastOrNull { !it.fromUser }?.text ?: ""
+
+    // Real Date & Battery
+    val todayDate = remember { SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date()) }
+    val batteryPct = remember {
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        if (pct in 0..100) "$pct%" else "--"
+    }
 
     Column(
         Modifier
@@ -254,15 +277,15 @@ fun HomeTab(vm: MainViewModel) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AvatarView(vm.emotion, vm.speaking, vm.listening, vm.micLevel)
 
-            // Memory Approval Banner (Privacy-First)
+            // Memory Approval Banner
             vm.pendingMemory?.let { mem ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Clay.Purple.copy(alpha = 0.18f))
-                        .border(1.dp, Clay.Purple.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .background(GlassBgStrong)
+                        .border(1.dp, Clay.Purple.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -288,41 +311,73 @@ fun HomeTab(vm: MainViewModel) {
                 }
             }
 
-            // Latest Klyra Bubble
+            // Frosted Matte-White Chat Bubble
             Box(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Clay.Card)
-                    .border(1.dp, Clay.CardBorder, RoundedCornerShape(18.dp))
+                    .background(GlassBg)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
                     .padding(14.dp)
             ) {
                 Text(
                     lastAiMsg,
                     color = Color.White,
                     fontSize = 14.sp,
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // 3 Clay Info Cards (Maya-inspired)
+            // 2 Generator Buttons (Image Generator + Video Generator)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoCard("Mood", vm.emotion.label, Clay.Pink, Modifier.weight(1f)) {}
-                InfoCard(
-                    "Brain",
-                    if (vm.isBrainReady) vm.settings.provider.displayName else "Offline",
-                    if (vm.isBrainReady) Clay.Cyan else Clay.TextSub,
-                    Modifier.weight(1f)
-                ) { vm.activeTab = AppTab.SETTINGS }
-                InfoCard(
-                    "Screen",
-                    if (vm.observing) "ON" else "OFF",
-                    if (vm.observing) Clay.Danger else Clay.TextSub,
-                    Modifier.weight(1f)
-                ) { vm.toggleObserving() }
+                StudioGlassButton(
+                    title = "Image Generator",
+                    icon = Icons.Rounded.AutoAwesome,
+                    accent = Clay.Pink,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    vm.onMessage("Image Generator: Next update mein API judegi")
+                }
+                StudioGlassButton(
+                    title = "Video Generator",
+                    icon = Icons.Rounded.MovieCreation,
+                    accent = Clay.Cyan,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    vm.onMessage("Video Generator: Next update mein API judegi")
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 3 Matte-White Glass Cards (Weather, Date, Battery)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassInfoCard(
+                    title = "Weather",
+                    value = "Check",
+                    icon = Icons.Rounded.WbCloudy,
+                    accent = Clay.Cyan,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    vm.send("Aaj ka mausam kaisa rahega? Short mein batao.")
+                }
+                GlassInfoCard(
+                    title = "Date",
+                    value = todayDate,
+                    icon = Icons.Rounded.CalendarMonth,
+                    accent = Color.White,
+                    modifier = Modifier.weight(1f)
+                ) {}
+                GlassInfoCard(
+                    title = "Battery",
+                    value = batteryPct,
+                    icon = Icons.Rounded.Bolt,
+                    accent = Clay.Success,
+                    modifier = Modifier.weight(1f)
+                ) {}
             }
         }
 
@@ -336,19 +391,58 @@ fun HomeTab(vm: MainViewModel) {
 }
 
 @Composable
-fun InfoCard(title: String, value: String, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+fun StudioGlassButton(
+    title: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(GlassBgStrong)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, title, tint = accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(
+            title,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun GlassInfoCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Clay.Surface)
-            .border(1.dp, Clay.CardBorder, RoundedCornerShape(16.dp))
+            .background(GlassBg)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(title, color = Clay.TextSub, fontSize = 11.sp)
+        Icon(icon, title, tint = accent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(4.dp))
-        Text(value, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(title, color = Clay.TextSub, fontSize = 10.sp)
     }
 }
 
@@ -359,8 +453,8 @@ fun CapsuleInputBar(value: String, onValueChange: (String) -> Unit, onSend: () -
             .fillMaxWidth()
             .padding(vertical = 10.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(Clay.Surface)
-            .border(1.dp, Clay.CardBorder, RoundedCornerShape(28.dp))
+            .background(GlassBg)
+            .border(1.dp, GlassBorder, RoundedCornerShape(28.dp))
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -378,7 +472,7 @@ fun CapsuleInputBar(value: String, onValueChange: (String) -> Unit, onSend: () -
             )
         )
         IconButton(onClick = onSend) {
-            Icon(Icons.Default.Send, "Send", tint = Clay.Cyan)
+            Icon(Icons.Rounded.Send, "Send", tint = Clay.Cyan)
         }
     }
 }
@@ -408,10 +502,10 @@ fun ChatTab(vm: MainViewModel) {
                         fontSize = 14.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (m.fromUser) Clay.Purple.copy(alpha = 0.35f) else Clay.Card)
+                            .background(if (m.fromUser) Clay.Purple.copy(alpha = 0.35f) else GlassBg)
                             .border(
                                 1.dp,
-                                if (m.fromUser) Clay.Purple else Clay.CardBorder,
+                                if (m.fromUser) Clay.Purple else GlassBorder,
                                 RoundedCornerShape(16.dp)
                             )
                             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -444,14 +538,14 @@ fun MemoryTab(vm: MainViewModel) {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Clay.Card)
-                            .border(1.dp, Clay.CardBorder, RoundedCornerShape(14.dp))
+                            .background(GlassBg)
+                            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(mem, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         IconButton(onClick = { vm.deleteMemory(idx) }) {
-                            Icon(Icons.Default.Delete, "Delete", tint = Clay.Danger, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.DeleteOutline, "Delete", tint = Clay.Danger, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -477,15 +571,14 @@ fun SettingsTab(vm: MainViewModel) {
     ) {
         Text("Dimaag (Cloud AI Brain)", color = Clay.Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
-        // Provider Selector
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AiProvider.entries.forEach { p ->
                 val selected = p == provider
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) Clay.Purple else Clay.Card)
-                        .border(1.dp, if (selected) Clay.Purple else Clay.CardBorder, RoundedCornerShape(12.dp))
+                        .background(if (selected) Clay.Purple else GlassBg)
+                        .border(1.dp, if (selected) Clay.Purple else GlassBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             provider = p
                             model = p.defaultModel
@@ -531,8 +624,8 @@ fun SettingsTab(vm: MainViewModel) {
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (sel) Clay.Cyan.copy(alpha = 0.25f) else Clay.Card)
-                        .border(1.dp, if (sel) Clay.Cyan else Clay.CardBorder, RoundedCornerShape(12.dp))
+                        .background(if (sel) Clay.Cyan.copy(alpha = 0.25f) else GlassBg)
+                        .border(1.dp, if (sel) Clay.Cyan else GlassBorder, RoundedCornerShape(12.dp))
                         .clickable { personality = mode }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -571,7 +664,8 @@ fun SettingsTab(vm: MainViewModel) {
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Clay.Card)
+                    .background(GlassBg)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -588,15 +682,14 @@ fun BottomNavBar(vm: MainViewModel, onMic: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(Clay.Surface)
-            .border(1.dp, Clay.CardBorder)
+            .border(1.dp, GlassBorder)
             .padding(vertical = 8.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NavItem(Icons.Default.Home, "Home", vm.activeTab == AppTab.HOME) { vm.activeTab = AppTab.HOME }
-        NavItem(Icons.Default.ChatBubbleOutline, "Chat", vm.activeTab == AppTab.CHAT) { vm.activeTab = AppTab.CHAT }
+        NavItem(Icons.Rounded.Home, "Home", vm.activeTab == AppTab.HOME) { vm.activeTab = AppTab.HOME }
+        NavItem(Icons.Rounded.Forum, "Chat", vm.activeTab == AppTab.CHAT) { vm.activeTab = AppTab.CHAT }
 
-        // Center Glowing Mic Button
         Box(
             Modifier
                 .size(54.dp)
@@ -609,11 +702,11 @@ fun BottomNavBar(vm: MainViewModel, onMic: () -> Unit) {
                 .clickable { onMic() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Mic, "Mic", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(Icons.Rounded.Mic, "Mic", tint = Color.White, modifier = Modifier.size(26.dp))
         }
 
-        NavItem(Icons.Default.Psychology, "Yaadein", vm.activeTab == AppTab.MEMORY) { vm.activeTab = AppTab.MEMORY }
-        NavItem(Icons.Default.Settings, "Settings", vm.activeTab == AppTab.SETTINGS) { vm.activeTab = AppTab.SETTINGS }
+        NavItem(Icons.Rounded.Psychology, "Yaadein", vm.activeTab == AppTab.MEMORY) { vm.activeTab = AppTab.MEMORY }
+        NavItem(Icons.Rounded.Tune, "Settings", vm.activeTab == AppTab.SETTINGS) { vm.activeTab = AppTab.SETTINGS }
     }
 }
 
